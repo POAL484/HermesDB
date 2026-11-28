@@ -20,26 +20,33 @@ DROGON_TEST(EnvironmentSettingsOverrideConfig) {
     config["cache_policy"] = "LRU";
     config["compression_method"] = "Snappy";
     config["persistent"] = true;
+    config["persistent_path"] = "/config/hermes/";
 
     setenv("CACHE_ALGORITHM", "LFU", 1);
     setenv("DISK_COMPRESSION_ALGORITHM", "LZ4", 1);
     setenv("DISK_ENABLE", "false", 1);
+    setenv("HERMES_PERSISTENT_PATH", "/env/hermes", 1);
 
     CHECK(cache::configuration::getStringSetting(
               config, "cache_policy", "CACHE_ALGORITHM", "LRU") == "LFU");
     CHECK(cache::configuration::getStringSetting(
               config, "compression_method", "DISK_COMPRESSION_ALGORITHM", "Snappy") == "LZ4");
     CHECK(!cache::configuration::getBoolSetting(config, "persistent", "DISK_ENABLE", true));
+    CHECK(cache::configuration::getStringSetting(
+              config, "persistent_path", "HERMES_PERSISTENT_PATH", "/tmp/.hermes/") == "/env/hermes");
 
     unsetenv("CACHE_ALGORITHM");
     unsetenv("DISK_COMPRESSION_ALGORITHM");
     unsetenv("DISK_ENABLE");
+    unsetenv("HERMES_PERSISTENT_PATH");
 
     CHECK(cache::configuration::getStringSetting(
               config, "cache_policy", "CACHE_ALGORITHM", "LRU") == "LRU");
     CHECK(cache::configuration::getStringSetting(
               config, "compression_method", "DISK_COMPRESSION_ALGORITHM", "Snappy") == "Snappy");
     CHECK(cache::configuration::getBoolSetting(config, "persistent", "DISK_ENABLE", false));
+    CHECK(cache::configuration::getStringSetting(
+              config, "persistent_path", "HERMES_PERSISTENT_PATH", "/tmp/.hermes/") == "/config/hermes/");
 }
 
 

@@ -225,11 +225,12 @@ curl -X POST 'http://localhost:5445/' \
 | `CACHE_ALGORITHM` | `cache_policy` | `LRU`, `LFU`, `TLRU` |
 | `DISK_ENABLE` | `persistent` | `true`, `false`, `1`, `0` |
 | `DISK_COMPRESSION_ALGORITHM` | `compression_method` | `Snappy`, `GZIP`, `LZ4` |
+| `HERMES_PERSISTENT_PATH` | `persistent_path` | Путь к каталогу сохранения данных |
 
-Например, для запуска с LFU, включённой персистентностью и LZ4:
+Например, для запуска с LFU, включённой персистентностью, LZ4 и каталогом персистентных данных:
 
 ```sh
-CACHE_ALGORITHM=LFU DISK_ENABLE=true DISK_COMPRESSION_ALGORITHM=LZ4 docker compose up --build -d
+CACHE_ALGORITHM=LFU DISK_ENABLE=true DISK_COMPRESSION_ALGORITHM=LZ4 HERMES_PERSISTENT_PATH=/usr/share/hermes docker compose up --build -d
 ```
 
 Персистентность также настраивается в `custom_config` файла `config.json`:

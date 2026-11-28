@@ -2,12 +2,12 @@ services:
   hermesdb:
     build: .
     ports:
-      - "5445:80"
+      - "5445:5445"
     environment:
-      - HERMES_CONFIG=${HERMES_CONFIG:-/app/config.json}
       - CACHE_ALGORITHM=${CACHE_ALGORITHM:-LRU}
       - DISK_ENABLE=${DISK_ENABLE:-true}
       - DISK_COMPRESSION_ALGORITHM=${DISK_COMPRESSION_ALGORITHM:-Snappy}
+      - HERMES_PERSISTENT_PATH=${HERMES_PERSISTENT_PATH:-/usr/share/hermes}
     volumes:
       - hermesdb-data:/usr/share/hermes
     restart: unless-stopped

@@ -51,6 +51,6 @@ COPY --from=builder /runtime /
 
 WORKDIR /app/build
 
-EXPOSE 80
+EXPOSE 5445
 
 CMD ["/app/build/cache_service"]

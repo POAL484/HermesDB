@@ -11,6 +11,7 @@
 #include <drogon/HttpAppFramework.h>
 #include <stdexcept>
 #include <chrono>
+#include <filesystem>
 
 namespace cache {
 
@@ -35,7 +36,9 @@ class CacheService {
         else if(compressionMethod == "LZ4") _compressionMethod = repository::CompressionMethod::Lz4;
         else throw std::invalid_argument("Unsupported compression_method: " + compressionMethod);
 
-        _persistentDir = config.get("persistent_path", "/tmp/.hermes/").asString();
+        _persistentDir = configuration::getStringSetting(
+            config, "persistent_path", "HERMES_PERSISTENT_PATH", "/tmp/.hermes/");
+        if(!_persistentDir.empty() && _persistentDir.back() != '/') _persistentDir += '/';
         _isPersistent = configuration::getBoolSetting(config, "persistent", "DISK_ENABLE", false);
 
         if(!_isPersistent) return;

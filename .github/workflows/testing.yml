@@ -72,3 +72,76 @@ jobs:
     - name: Test
       working-directory: ${{github.workspace}}/build
       run: ctest --output-on-failure
+
+    - name: Setup Python
+      uses: actions/setup-python@v7
+      with:
+        python-version: "3.13"
+
+    - name: Checkout Python integration tests
+      run: git clone --depth 1 --branch integrety-test https://github.com/POAL484/MHDbPy.git integration-tests
+
+    - name: Install Python test dependencies
+      run: python -m pip install -r integration-tests/requirements.txt
+
+    - name: Start database and run Python integration tests
+      working-directory: ${{github.workspace}}/build
+      env:
+        HERMES_PERSISTENT_PATH: ${{runner.temp}}/hermesdb-data
+      run: |
+        set -Eeuo pipefail
+
+        mkdir -p "$HERMES_PERSISTENT_PATH"
+
+        db_pid=""
+        cleanup() {
+          if [ -z "$db_pid" ]; then
+            return
+          fi
+          if kill -0 "$db_pid" 2>/dev/null; then
+            kill -TERM "$db_pid" || true
+          fi
+          wait "$db_pid" || true
+          db_pid=""
+        }
+        trap cleanup EXIT
+
+        start_database() {
+          ./cache_service &
+          db_pid=$!
+
+          ready=false
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:5445/new >/dev/null; then
+              ready=true
+              break
+            fi
+            sleep 1
+          done
+
+          if [ "$ready" != true ]; then
+            echo "HermesDB did not become ready in time"
+            exit 1
+          fi
+        }
+
+        stop_database() {
+          cleanup
+        }
+
+        export DISK_ENABLE=false
+        start_database
+        uuid=`python ../integration-tests/integrety-test-new-uuid.py`
+        python ../integration-tests/integrety-test.py --force-uuid "$uuid"
+        stop_database
+
+        export DISK_ENABLE=true
+        start_database
+        uuid=`python ../integration-tests/integrety-test-new-uuid.py`
+        python ../integration-tests/integrety-test-disk-part1.py --force-uuid "$uuid"
+        stop_database
+
+        start_database
+        python ../integration-tests/integrety-test-disk-part2.py --force-uuid "$uuid"
+        stop_database
+  
