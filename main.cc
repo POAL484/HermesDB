@@ -1,9 +1,10 @@
 #include <drogon/drogon.h>
 
-int main() {
+int main() {    
     drogon::app()
         .loadConfigFile("../config.json")
-        .addListener("0.0.0.0", 80)
+        .addListener("0.0.0.0", 5445)
         .run();
+
     return 0;
 }

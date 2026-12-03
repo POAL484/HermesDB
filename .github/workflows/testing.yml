@@ -1,0 +1,147 @@
+# This starter workflow is for a CMake project running on a single platform. There is a different starter workflow if you need cross-platform coverage.
+# See: https://github.com/actions/starter-workflows/blob/main/ci/cmake-multi-platform.yml
+name: Hermes testing workflow
+
+on: [push]
+
+env:
+  # Customize the CMake build type here (Release, Debug, RelWithDebInfo, etc.)
+  BUILD_TYPE: Release
+
+jobs:
+  build-and-test:
+    # The CMake configure and build commands are platform agnostic and should work equally well on Windows or Mac.
+    # You can convert this to a matrix build if you need cross-platform coverage.
+    # See: https://docs.github.com/en/free-pro-team@latest/actions/learn-github-actions/managing-complex-workflows#using-a-build-matrix
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v4
+
+    - name: Install dependencies
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y \
+          cmake \
+          g++ \
+          git \
+          libjsoncpp-dev \
+          liblz4-dev \
+          uuid-dev \
+          zlib1g-dev \
+          libssl-dev \
+          libsqlite3-dev
+    
+    - name: Clone and Install Drogon Framework
+      run: |
+        git clone https://github.com/drogonframework/drogon
+        cd drogon
+        git submodule update --init
+        mkdir build
+        cd build
+        cmake .. -DBUILD_TESTING=OFF
+        make -j$(nproc)
+        sudo make install
+        cd ../..
+        rm -rf drogon
+        
+    - name: Clone and Install Snappy
+      run: |
+        git clone https://github.com/google/snappy.git
+        cd snappy
+        git submodule update --init
+        mkdir build
+        cd build
+        cmake .. -DBUILD_TESTING=OFF
+        make -j$(nproc)
+        sudo make install
+        cd ../..
+        rm -rf snappy
+
+    - name: Configure CMake
+      run: |
+        mkdir build
+        cd build
+        cmake .. -DCMAKE_BUILD_TYPE=Release
+
+    - name: Build
+      working-directory: ${{github.workspace}}/build
+      run: make -j$(nproc)
+
+    - name: Test
+      working-directory: ${{github.workspace}}/build
+      run: ctest --output-on-failure
+
+    - name: Setup Python
+      uses: actions/setup-python@v7
+      with:
+        python-version: "3.13"
+
+    - name: Checkout Python integration tests
+      run: git clone --depth 1 --branch integrety-test https://github.com/POAL484/MHDbPy.git integration-tests
+
+    - name: Install Python test dependencies
+      run: python -m pip install -r integration-tests/requirements.txt
+
+    - name: Start database and run Python integration tests
+      working-directory: ${{github.workspace}}/build
+      env:
+        HERMES_PERSISTENT_PATH: ${{runner.temp}}/hermesdb-data
+      run: |
+        set -Eeuo pipefail
+
+        mkdir -p "$HERMES_PERSISTENT_PATH"
+
+        db_pid=""
+        cleanup() {
+          if [ -z "$db_pid" ]; then
+            return
+          fi
+          if kill -0 "$db_pid" 2>/dev/null; then
+            kill -TERM "$db_pid" || true
+          fi
+          wait "$db_pid" || true
+          db_pid=""
+        }
+        trap cleanup EXIT
+
+        start_database() {
+          ./cache_service &
+          db_pid=$!
+
+          ready=false
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:5445/new >/dev/null; then
+              ready=true
+              break
+            fi
+            sleep 1
+          done
+
+          if [ "$ready" != true ]; then
+            echo "HermesDB did not become ready in time"
+            exit 1
+          fi
+        }
+
+        stop_database() {
+          cleanup
+        }
+
+        export DISK_ENABLE=false
+        start_database
+        uuid=`python ../integration-tests/integrety-test-new-uuid.py`
+        python ../integration-tests/integrety-test.py --force-uuid "$uuid"
+        stop_database
+
+        export DISK_ENABLE=true
+        start_database
+        uuid=`python ../integration-tests/integrety-test-new-uuid.py`
+        python ../integration-tests/integrety-test-disk-part1.py --force-uuid "$uuid"
+        stop_database
+
+        start_database
+        python ../integration-tests/integrety-test-disk-part2.py --force-uuid "$uuid"
+        stop_database
+  
